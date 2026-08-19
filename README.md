@@ -1,577 +1,373 @@
-Python Automation Framework with Behave BDD
-A comprehensive test automation framework supporting SQL databases, NoSQL MongoDB, REST APIs, AWS services, and message queuing with BDD capabilities using Behave.
+# Unified BDD Test Automation Framework & SQL Reconciliation Engine
 
-📋 Table of Contents
-Quick Start
+An enterprise-grade test automation and data quality assurance framework built with Python. This framework supports end-to-end BDD testing across REST APIs, SQL databases (Oracle, PostgreSQL, SQLite), NoSQL databases (MongoDB), AWS infrastructure (S3, SQS), and message queue brokers (Kafka, IBM MQ, RabbitMQ). 
 
-Project Structure
+At its core, it features a **Dialect-Agnostic Database Reconciliation & Drift Detection Engine** that automates schema verification, row-count mismatch detection, and cell-by-cell value comparisons across disparate data systems, translating raw inconsistencies into structured, triageable developer bug reports.
 
-Git Ignore
+---
 
-Features
+## 📋 Table of Contents
+1. [Problem Statement & Motivation](#-problem-statement--motivation)
+2. [Key Features](#-key-features)
+3. [Architecture & Workflow](#-architecture--workflow)
+4. [Tech Stack](#-tech-stack)
+5. [Project Structure](#-project-structure)
+6. [Prerequisites](#-prerequisites)
+7. [Installation & Virtual Environment](#-installation--virtual-environment)
+8. [Configuration & Environment Setup](#-configuration--environment-setup)
+9. [Running Tests](#-running-tests)
+10. [CLI Runner Utility](#-cli-runner-utility)
+11. [Data Reconciliation & Drift Detection Deep Dive](#-data-reconciliation--drift-detection-deep-dive)
+12. [Documentation & Heuristic Artifacts](#-documentation--heuristic-artifacts)
+13. [Future Enhancements](#-future-enhancements)
 
-Prerequisites
+---
 
-Installation
+## 💡 Problem Statement & Motivation
 
-Configuration
+In modern distributed microservices and multi-region database architectures, maintaining data integrity is a major operational challenge. Silent data corruption and database drift regularly occur due to:
+* **Network Failures & Sync Latency**: Intermittent connectivity causing data replication pipelines to drop inserts or delay updates.
+* **Migration Omissions**: Schema upgrades missing indices, constraints, or columns during blue-green database deployments.
+* **Uncoordinated Patches**: Developers manually modifying local database tables (e.g., adding test columns or altering dtypes) causing inconsistencies.
 
-Running Tests
+Detecting these gaps manually is extremely slow and error-prone. This project provides an automated, test-driven solution by introducing BDD-driven test scenarios and a programmatic SQL reconciliation engine. The engine analyzes row mismatches, compares schemas, performs precise value checks, calculates overall drift severity scores, and structures failures into detailed bug reports featuring automatically generated root cause hypotheses.
 
-Tag-Based Testing
+---
 
-Component Testing
+## 🌟 Key Features
 
-CI/CD Integration
+* **Multi-Database Support**: Dialect-agnostic SQL integration (Oracle, Postgres, local SQLite) using SQLAlchemy and MongoDB NoSQL support.
+* **Database Reconciliation Engine**: 
+  * **Strategy Pattern-Driven Comparisons**: Separates comparison routines (Row Count, Cell Value, and Schema).
+  * **Precision-Aware Matching**: Epsilon tolerance (`1e-9`) for floating-point values and string normalization (whitespace trimming).
+  * **Data Integrity Checks**: Isolates and flags duplicated primary keys and NULL-key records during value-level audits.
+* **BDD Capabilities**: Human-readable test scenarios using Behave, mapping business requirements directly to functional test assertions.
+* **Automated Defect Triage**: Generates machine-readable (JSON) and developer-readable (Markdown) bug reports complete with unique IDs, affected row samples, and hypothesized failure root causes.
+* **REST API Audits**: Standard client for HTTP endpoints, validating response schema against predefined draft JSON schemas.
+* **AWS Integration**: Interacts with SQS message queues and S3 object storage bucket structures, supporting SQS-to-SQL data sync validations.
+* **Enterprise Reporting**: Generates standard HTML reports, JUnit XML files for CI/CD metrics, and application log directories categorized by component.
 
-Troubleshooting
+---
 
-Contributing
+## 🏗️ Architecture & Workflow
 
-License
+The SQL Data Reconciliation framework leverages the **Strategy Pattern** to compare databases and the **Factory Pattern** to establish connection sessions:
 
-🚀 Quick Start
-Get up and running with the framework in a few simple steps.
+```mermaid
+graph TD
+    subgraph Data Loading Phase
+        A[config.ini / .env] --> B(ConnectorFactory)
+        B --> C[Source DB Connector]
+        B --> D[Target DB Connector]
+        C --> E[(Source Table)]
+        D --> F[(Target Table)]
+    end
 
-# Clone the repository
-git clone <repository-url>
-cd automation-framework
+    subgraph Orchestration & Comparison
+        E --> G(Pandas DataFrame: Source)
+        F --> H(Pandas DataFrame: Target)
+        G --> I[ReconciliationEngine]
+        H --> I
+        I --> J[RowCountStrategy]
+        I --> K[ValueDiffStrategy]
+        I --> L[SchemaCompareStrategy]
+    end
 
-# Setup virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+    subgraph Reporting & Triage
+        J --> M[Strategy Results & Drift Scores]
+        K --> M
+        L --> M
+        M --> N[Overall Severity Score Calculation]
+        N --> O[DefectReporter]
+        O --> P[Structured Defect Log: JSON/MD]
+        O --> Q[HTML & JUnit Reports via Behave]
+    end
+```
 
-# Install dependencies from the requirements.txt file
-pip install -r requirements.txt
+### Core Pipeline Components
+1. **ConnectorFactory**: Instantiates the correct database wrapper class (e.g., `SQLiteConnector`, `PostgresConnector`) based on the section key configured in `config/config.ini`.
+2. **ReconciliationEngine**: Manages the comparison process. It fetches target datasets as Pandas DataFrames, executes registered strategies, aggregates individual drift statistics, and round-scores overall drift severity.
+3. **Comparison Strategies**:
+   * [RowCountStrategy](file:///c:/Users/siri0/python-automation-framework/db/comparison_strategy.py#L39): Analyzes set-differences on key columns to identify missing and extra primary keys.
+   * [ValueDiffStrategy](file:///c:/Users/siri0/python-automation-framework/db/comparison_strategy.py#L97): Aligns matching keys, normalizes columns (numeric, type, whitespace), applies exclusions, and audits matching cells.
+   * [SchemaCompareStrategy](file:///c:/Users/siri0/python-automation-framework/db/comparison_strategy.py#L266): Compares columns names, checks for missing/extra columns, and validates datatype compatibility.
+4. **DefectReporter**: Parses results to produce structured issues (`DEF-XXXX`), tagging them by severity (`CRITICAL`/`WARNING`) and appending reproduction instructions.
 
-# Setup configuration
+---
+
+## 🛠️ Tech Stack
+
+| Dependency | Purpose | Details |
+| :--- | :--- | :--- |
+| **Python 3.8+** | Primary Language | Core runtime for testing framework |
+| **Behave** | BDD Framework | Interprets cucumber/gherkin specifications |
+| **Pytest** | Unit Testing | Validates internal utility modules & connector classes |
+| **Pandas & NumPy** | Data Wrangling | Fast dataframe alignment, dtype checks, & comparison arithmetic |
+| **SQLAlchemy** | SQL Connector | Abstracted connectivity to PostgreSQL, Oracle, & SQLite |
+| **PyMongo** | MongoDB Driver | CRUD and connection scenarios for MongoDB NoSQL tests |
+| **Boto3** | AWS SDK | Interacts with SQS queues and S3 file directories |
+| **Requests** | HTTP Client | REST API endpoints checking with timeout & session support |
+| **PyMQI** | WebSphere MQ | Integration with IBM MQ message routing pipelines |
+| **Kafka-Python**| Kafka Client | Produces and consumes Kafka streaming event messages |
+| **Faker** | Mock Data | Seeds synthetic, randomized tables for reconciliation BDD tests |
+| **jsonschema** | API Schema | Checks JSON schema structure constraints |
+
+---
+
+## 📂 Project Structure
+
+```
+.
+├── api/                           # REST API client and schema validator modules
+│   ├── json_validator.py
+│   └── rest_client.py
+├── aws/                           # AWS connection helper adapters (S3, SQS, SQS-SQL integration)
+│   ├── s3_connector.py
+│   ├── sql_integration.py
+│   └── sqs_connector.py
+├── config/                        # Shared environment configurations and parameters
+│   ├── config.ini                 # Core connection strings and query definitions
+│   └── environments.yaml          # Alternate environments mapping
+├── data/                          # Input mock data, schema files, and SQLite target testing databases
+│   ├── input/
+│   └── schemas/
+├── db/                            # Core SQL database connections, strategy classes, & reconciliation logic
+│   ├── base_connector.py          # Abstract base DB connector
+│   ├── comparison_strategy.py     # RowCount, ValueDiff, and SchemaCompare strategy implementations
+│   ├── connector_factory.py       # Factory pattern loader returning SQLITE/POSTGRES/ORACLE connectors
+│   ├── database_connector.py      # Postgres and Oracle connector concrete implementations
+│   ├── database_manager.py        # Abstract database manager interface
+│   ├── defect_reporter.py         # Formats structured drift defects and hypotheses
+│   ├── mongodb_connector.py       # MongoDB NoSQL database connector wrapper
+│   └── reconciliation_engine.py   # Reconciliation Orchestrator and report builder
+├── docs/                          # Detailed scenario documentation and report samples
+│   ├── sample_defect_report.md
+│   └── test_scenarios.md
+├── features/                      # Behave BDD Feature definitions and steps
+│   ├── api/
+│   ├── aws/
+│   ├── database/
+│   │   ├── cross_database/
+│   │   ├── nosql/
+│   │   └── sql/                   # SQL scenarios (including data_drift_detection.feature)
+│   ├── steps/                     # Glue step Python definitions mapping to features
+│   └── environment.py             # Behave hooks for setup/teardown
+├── logs/                          # Run logs separated by components
+├── mq/                            # IBM MQ and Kafka queue operations
+├── output/                        # Test report assets (JSON, XML JUnit, HTML reports)
+├── scripts/                       # Click CLI command utility entry points
+│   └── run.py                     # CLI wrapper for testing components (S3, SQS, DB)
+├── tests/                         # Pytest unit tests for utility modules and DB logic
+│   └── unit/
+├── behave.ini                     # Behave default settings (reports, output, standard captures)
+├── generate_requirements.py       # Python script generating standard requirements
+├── requirements.txt               # Main python packages listing
+└── tox.ini                        # Tox testing suite configuration
+```
+
+---
+
+## ⚙️ Prerequisites
+
+Ensure your host machine has:
+1. **Python 3.8** or higher installed.
+2. **Pip** python package installer.
+3. Access credentials for relational databases (PostgreSQL/Oracle) or AWS services (if running remote integration scenarios).
+4. Local testing works automatically out of the box using embedded SQLite file databases.
+
+---
+
+## 🚀 Installation & Virtual Environment
+
+1. **Clone the repository**:
+   ```bash
+   git clone https://github.com/Siri-07v/python-automation-framework.git
+   cd python-automation-framework
+   ```
+
+2. **Set up a Python virtual environment**:
+   * **Windows (PowerShell)**:
+     ```powershell
+     python -m venv venv
+     .\venv\Scripts\activate
+     ```
+   * **Linux / macOS**:
+     ```bash
+     python3 -m venv venv
+     source venv/bin/activate
+     ```
+
+3. **Install dependencies**:
+   ```bash
+   pip install --upgrade pip
+   pip install -r requirements.txt
+   ```
+
+---
+
+## ⚙️ Configuration & Environment Setup
+
+### 1. Environment Variables (`.env`)
+Copy the provided template to create your local variables configuration:
+```bash
 cp .env.template .env
-# Edit .env with your credentials
+```
+Open [.env](file:///c:/Users/siri0/python-automation-framework/.env) and populate the values representing your environment parameters. The values in [.env.template](file:///c:/Users/siri0/python-automation-framework/.env.template) look like this:
 
-# Run all tests
-behave
+```ini
+# Oracle Database Passwords
+DEV_ORACLE_PWD=your_dev_oracle_password
+QA_ORACLE_PWD=your_qa_oracle_password
+PROD_ORACLE_PWD=your_prod_oracle_password
 
+# PostgreSQL Database Passwords
+DEV_POSTGRES_PWD=your_dev_postgres_password
+QA_POSTGRES_PWD=your_qa_postgres_password
+PROD_POSTGRES_PWD=your_prod_postgres_password
+
+# MongoDB Database Passwords
+DEV_MONGODB_PWD=your_dev_mongodb_password
+
+# API Authentication
+API_TOKEN=your_api_bearer_token
+
+# MQ Authentication
+MQ_PWD=your_mq_password
+
+# Logging Level
+LOG_LEVEL=INFO
+```
+*Note: Your local `.env` is listed inside `.gitignore` and will never be committed to Git.*
+
+### 2. Database Configurations (`config/config.ini`)
+The connections configurations reside in [config/config.ini](file:///c:/Users/siri0/python-automation-framework/config/config.ini). It lists host, port, database, and username details for target environments. Password values represent references to environment variables from your `.env` file (e.g., `P101_POSTGRES_PWD`).
+
+Local testing uses the database configuration block below:
+```ini
+[LOCAL_SQLITE_SOURCE]
+type = sqlite
+database = data/source_db.sqlite
+
+[LOCAL_SQLITE_TARGET]
+type = sqlite
+database = data/target_db.sqlite
+```
+
+---
+
+## 🏃 Running Tests
+
+The project provides unified test runner wrapper scripts (`run_tests.sh`, `run_tests.bat`, and `run_tests.ps1`) which set the environment paths, create directory parameters, execute Behave scenarios, and write structured reports inside `output/reports`.
+
+### 1. Run BDD Scenarios (Behave)
+
+* **Windows Command Prompt**:
+  ```cmd
+  run_tests.bat --features features\database\sql\data_drift_detection.feature
+  ```
+* **Windows PowerShell**:
+  ```powershell
+  .\run_tests.ps1 -Features features\database\sql\data_drift_detection.feature
+  ```
+* **Linux / macOS**:
+  ```bash
+  chmod +x run_tests.sh
+  ./run_tests.sh --features features/database/sql/data_drift_detection.feature
+  ```
+
+#### Filter by Tags
+Executions can target specific tags or combination logic (defined in [behave.ini](file:///c:/Users/siri0/python-automation-framework/behave.ini)):
+```bash
 # Run smoke tests only
 behave --tags=@smoke
 
-tree -I '__pycache__|venv|*.pyc|*.log' -N --dirsfirst -L 5 > project_structure.txt 
-
-🗂️.
-.
-├── api
-│   ├── __init__.py
-│   ├── json_validator.py
-│   └── rest_client.py
-├── aws
-│   ├── __init__.py
-│   ├── s3_connector.py
-│   ├── sql_integration.py
-│   └── sqs_connector.py
-├── config
-│   ├── config.ini
-│   └── environments.yaml
-├── data
-│   ├── input
-│   │   ├── bulk_test_data.json
-│   │   ├── customer.json
-│   │   ├── multi_line_test.txt
-│   │   ├── test_data.txt
-│   │   └── test_message.txt
-│   └── schemas
-│       ├── api_schema.json
-│       └── customer_schema.json
-├── db
-│   ├── __init__.py
-│   ├── base_connector.py
-│   ├── database_connector.py
-│   ├── database_manager.py
-│   └── mongodb_connector.py
-├── features
-│   ├── api
-│   │   └── rest_api.feature
-│   ├── aws
-│   │   └── aws_integration.feature
-│   ├── database
-│   │   ├── cross_database
-│   │   │   └── data_sync_validation.feature
-│   │   ├── nosql
-│   │   │   ├── mongodb_connection.feature
-│   │   │   ├── mongodb_crud.feature
-│   │   │   └── mongodb_operations.feature
-│   │   ├── sql
-│   │   │   ├── basic_validation.feature
-│   │   │   ├── config_basedquery.feature
-│   │   │   └── data_validation.feature
-│   │   └── data_comparison.feature
-│   ├── kafka
-│   │   └── kafka_integration.feature
-│   ├── mq
-│   │   └── message_queue.feature
-│   ├── steps
-│   │   ├── database
-│   │   │   ├── base_database_steps.py
-│   │   │   ├── cross_database_steps.py
-│   │   │   ├── enhanced_data_compare_steps.py.py
-│   │   │   ├── mongodb_steps.py
-│   │   │   ├── query_database_steps.py
-│   │   │   └── sql_database_steps.py
-│   │   ├── __init__.py
-│   │   ├── api_steps.py
-│   │   ├── aws_steps.py
-│   │   ├── database_steps.py
-│   │   ├── kafka_steps.py
-│   │   └── mq_steps.py
-│   └── environment.py
-├── logs
-│   ├── api
-│   ├── application
-│   ├── database
-│   ├── mq
-│   └── test_execution
-├── mq
-│   ├── __init__.py
-│   ├── kafka_connector.py
-│   └── mq_producer.py
-├── output
-│   ├── exports
-│   ├── junit
-│   └── reports
-├── path
-│   └── to
-├── scripts
-│   ├── __init__.py
-│   └── run.py
-├── tests
-│   ├── unit
-│   │   ├── test_data_comparator.py
-│   │   ├── test_data_validator.py
-│   │   ├── test_export_utils.py
-│   │   ├── test_json_validator.py
-│   │   └── test_query_loader.py
-│   └── __init__.py
-├── utils
-│   ├── __init__.py
-│   ├── config_loader.py
-│   ├── custom_exceptions.py
-│   ├── data_cleaner.py
-│   ├── data_comparator.py
-│   ├── data_loader.py
-│   ├── data_validator.py
-│   ├── export_utils.py
-│   ├── logger.py
-│   └── query_loader.py
-├── Dockerfile
-├── Jenkinsfile
-├── README.md
-├── behave.ini
-├── generate_requirements.py
-├── project_structure.txt
-├── requirements.txt
-└── tox.ini
-
-36 directories, 75 files
-
-
-
-📝 Git Ignore (.gitignore)
-To keep the repository clean and avoid committing unnecessary files, the project uses the following .gitignore configuration.
-
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-
-# Virtual environments
-venv/
-env/
-ENV/
-
-# Environment variables
-.env
-
-# Logs
-logs/**/*.log
-
-# Output files
-output/**/*
-!output/.gitkeep
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Pytest
-.pytest_cache/
-.coverage
-htmlcov/
-
-# Behave
-reports/
-
-setup_framework.py
-generate_implementation.py
-MY_NEXT_STEPS.md
-mynotes.txt
-
-🌟 Features
-Multi-Database Support: Oracle, PostgreSQL, and MongoDB with cross-database validation.
-
-REST API Testing: Comprehensive API testing with schema validation.
-
-AWS Integration: S3, SQS, and AWS-SQL integration testing.
-
-Message Queue: Support for multiple MQ systems (RabbitMQ, IBM MQ).
-
-BDD Framework: Behave-based testing with business-readable scenarios.
-
-Advanced Reporting: HTML, JUnit XML, and Allure reporting.
-
-CI/CD Ready: Jenkins pipeline with Docker support.
-
-Centralized Logging: Component-based logging system.
-
-Tag-Based Execution: Flexible test execution strategies.
-
-⚙️ Prerequisites
-Before you begin, ensure you have the following installed:
-
-Python 3.8 or higher
-
-Database access (Oracle/PostgreSQL/MongoDB)
-
-AWS account (for AWS testing)
-
-Message Queue server (RabbitMQ/IBM MQ)
-
-📦 Installation
-Clone the repository.
-
-Set up a virtual environment.
-
-Install Python dependencies using the requirements.txt file in this project. The required packages are:
-pip install behave jsonschema pandas requests boto3 SQLAlchemy pymongo kafka-python PyYAML
-behave
-jsonschema
-pandas
-requests
-pymqi
-boto3
-SQLAlchemy
-pymongo
-PyYAML
-
-
-Optionally, install additional tools for code quality and performance testing.
-
-# For code quality
-pip install pylint black flake8
-# For performance testing
-pip install locust memory-profiler
-
-
-Set up pre-commit hooks.
-
-pip install pre-commit
-pre-commit install
-
-
-🛠️ Configuration
-The framework uses environment variables and .ini files for configuration.
-
-Environment Variables (.env)
-Copy the .env.template file to .env and fill in your credentials.
-
-# Database Credentials
-DEV_ORACLE_PWD=your_oracle_password
-DEV_POSTGRES_PWD=your_postgres_password
-DEV_MONGODB_PWD=your_mongodb_password
-
-# AWS Credentials
-AWS_ACCESS_KEY_ID=your_access_key
-AWS_SECRET_ACCESS_KEY=your_secret_key
-AWS_REGION=us-east-1
-
-# API Configuration
-API_BASE_URL=https://api.example.com
-API_TOKEN=your_api_token
-
-# Message Queue
-MQ_HOST=localhost
-MQ_PORT=5672
-MQ_USERNAME=guest
-MQ_PASSWORD=guest
-
-
-Database Configuration (config/config.ini)
-This file holds specific connection details for each database environment.
-
-[DEV_ORACLE]
-host = oracle-dev.example.com
-port = 1521
-service_name = ORCL
-username = dev_user
-
-[DEV_POSTGRES]
-host = postgres-dev.example.com
-port = 5432
-database = dev_db
-username = dev_user
-
-[DEV_MONGODB]
-host = mongodb-dev.example.com
-port = 27017
-database = dev_db
-username = dev_user
-auth_source = admin
-
-
-▶️ Running Tests
-Using Behave
-
-# Run all tests
-behave
-
-# Run with specific format
-behave -f pretty
-behave -f json -o output/results.json
-
-# Run specific feature
-behave features/api/rest_api.feature
-
-# Dry run (syntax check)
-behave --dry-run
-
-
-Using Makefile
-
-# Setup environment
-make setup
-
-# Run all tests
-make test
-
-# Run specific components
-make test-api
-make test-db
-make test-aws
-
-# Clean up
-make clean
-
-# Generate reports
-make report
-
-
-Using pytest (for unit tests)
-
-# Run unit tests
-pytest tests/
-
-# With coverage
-pytest --cov=utils --cov=db --cov=api tests/
-
-
-🏷️ Tag-Based Testing
-Available Tags
-
-Test Types: @smoke, @regression, @integration, @e2e, @performance
-
-Components: @api, @database, @mongodb, @aws, @mq
-
-Environments: @dev, @qa, @staging, @prod
-
-Operations: @crud, @query, @validation, @auth
-
-Tag Usage Examples
-
-# Single tag
-behave --tags=@smoke
-
-# AND logic
-behave --tags="@api and @smoke"
-
-# OR logic
-behave --tags="@database or @mongodb"
-
-# NOT logic
-behave --tags="not @slow"
-
-# Complex combinations
-behave --tags="(@smoke or @regression) and @api and not @prod"
-
-
-🧩 Component Testing
-API Testing
-
-# Test REST API endpoints
-behave features/api/ --tags=@api
-
-# Test specific endpoint
-python scripts/run.py test-api --endpoint /customers --method GET
-
-
-Database Testing
-
-# SQL Database tests
-behave features/database/sql/ --tags=@database
-
-# MongoDB tests
-behave features/database/nosql/ --tags=@mongodb
-
-
-AWS Testing
-
-# S3 operations
-behave features/aws/ --tags="@aws and @s3"
-
-
-Message Queue Testing
-
-# MQ connectivity
-behave features/mq/ --tags="@mq and @smoke"
-
-
-🔄 CI/CD Integration
-Jenkins Pipeline
-
-pipeline {
-    agent any
-    
-    stages {
-        stage('Setup') {
-            steps {
-                sh 'python -m venv venv'
-                sh '. venv/bin/activate && pip install -r requirements.txt'
-            }
-        }
-        
-        stage('Lint') {
-            steps {
-                sh '. venv/bin/activate && pylint api/ db/ utils/'
-            }
-        }
-        
-        stage('Unit Tests') {
-            steps {
-                sh '. venv/bin/activate && pytest tests/ --junit-xml=output/junit/unit-tests.xml'
-            }
-        }
-        
-        stage('Smoke Tests') {
-            steps {
-                sh '. venv/bin/activate && behave --tags=@smoke --junit --junit-directory=output/junit'
-            }
-        }
-        
-        stage('Regression Tests') {
-            when {
-                branch 'main'
-            }
-            steps {
-                sh '. venv/bin/activate && behave --tags=@regression --junit --junit-directory=output/junit'
-            }
-        }
-    }
-    
-    post {
-        always {
-            junit 'output/junit/*.xml'
-            publishHTML([
-                reportDir: 'output/reports',
-                reportFiles: '*.html',
-                reportName: 'BDD Test Report'
-            ])
-        }
-    }
-}
-
-
-Docker Support
-
-FROM python:3.9-slim
-
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
-
-# Run tests
-CMD ["behave", "--tags=@smoke"]
-
-
-## SQL Data Reconciliation Module
-
-This module enables automated data drift and synchronization detection between database systems. It is fully dialect-agnostic (relying on SQLAlchemy and Pandas) and runs locally against SQLite or Postgres databases.
-
-### Key Features
-- **Row-Count Drift Strategy**: Identifies row imbalances, reporting missing and extra keys.
-- **Value-Level Drift Strategy**: Compares column values on matching keys with support for numeric precision normalization, whitespace trimming, and configurable omissions (`omit_columns` / `omit_values`).
-- **Schema Drift Strategy**: Flags columns added, removed, or with conflicting types.
-- **Severity Scoring**: Computes a weighted overall drift percentage.
-- **Triageable Defect Reporting**: Automatically translates findings into machine-readable JSON and human-readable Markdown bug reports with root cause hypotheses based on diff heuristics.
-
-### Design Decisions & Architecture Notes
-
-- **Why the Strategy Pattern?** Real-world database reconciliation is rarely a one-size-fits-all comparison. By defining a `ComparisonStrategy` interface, we decouple individual checking concerns (row counts, value comparisons, schema structures) from the engine. This makes it trivial to extend checking capabilities (e.g. adding metadata or latency checks) without modifying the orchestrator.
-- **Why a Scored Report instead of Pass/Fail?** A binary pass/fail is insufficient for large-scale data migrations. Minor synchronization lag or safe schema additions shouldn't halt a deployment pipeline. By producing a weighted severity score, teams can set flexible tolerances (e.g. warn on >2% mismatch, block release on >10%).
-- **Why Defect Reports instead of a Raw Diff Dump?** Raw diff dumps are hard to interpret and triage. Converting raw value and row drift above configured thresholds into structured defects with automated root cause hypotheses (like identifying single-field sync failures vs insert drops) directly bridges the gap between test results and developer remediation.
-- **Dialect Agnostic Architecture**: The connector layer and data loaders are built to be completely dialect-agnostic using SQLAlchemy and Pandas. Simply swapping out the configuration string in `config.ini` allows this reconciliation engine to validate data drift against SQL Server, Oracle, or Postgres without modifying a single line of comparison code.
-
-### Running Reconciliation Tests
-
-Run the BDD scenarios against the seeded SQLite environment:
-```bash
-behave features/database/sql/data_drift_detection.feature
+# Run database BDD scenarios excluding NoSQL
+behave --tags="@database and not @mongodb"
 ```
 
-Run Pytest unit tests with coverage:
+### 2. Run Unit Tests (Pytest)
+Validate core comparison strategy engines, loader utilities, and factory adapters:
 ```bash
+# Run all unit tests
+pytest tests/
+
+# Run unit tests with detailed coverage reporting on database modules
 pytest tests/unit/ -v --cov=db
 ```
 
-⚠️ Troubleshooting
-Common Issues
+---
 
-Database Connection Issues: Use the provided commands to test connectivity and check your configuration.
+## 💻 CLI Runner Utility
 
-Import Errors: Verify your Python path.
+The repository includes a helper command-line interface, [run.py](file:///c:/Users/siri0/python-automation-framework/scripts/run.py), built using `Click`. It allows users to quickly trigger individual integrations directly from the terminal.
 
-AWS Authentication: Use the aws sts get-caller-identity command to confirm your credentials.
+```bash
+# General CLI Command Structure
+python scripts/run.py [OPTIONS] COMMAND [ARGS]...
+```
 
-🤝 Contributing
-For information on how to contribute to this project, including coding standards, commit messages, and the pull request process, please refer to the provided details.
+### Core CLI Examples
+* **Test AWS SQS Connectivity**:
+  ```bash
+  python scripts/run.py test-sqs --queue-url https://sqs.us-east-1.amazonaws.com/12345/my-queue
+  ```
+* **Send SQS messages**:
+  ```bash
+  python scripts/run.py sqs-send --queue-url https://sqs.us-east-1.amazonaws.com/12345/my-queue --message '{"action":"update","id":1}'
+  ```
+* **Download directory from S3**:
+  ```bash
+  python scripts/run.py s3-download-directory --bucket my-reports-bucket --prefix customers/2026/ --local-dir data/input/
+  ```
+* **Drain SQS queue directly into a SQL database**:
+  ```bash
+  python scripts/run.py sqs-to-sql --queue-url https://sqs.us-east-1.amazonaws.com/12345/my-queue --env DEV_POSTGRES --db-type POSTGRES --table-name audit_log --delete-after-save
+  ```
 
-📜 License
-This project is licensed under the MIT License - see the LICENSE file for details.
+---
 
-📞 Support
-For issues and questions, please:
+## 🔍 Data Reconciliation & Drift Detection Deep Dive
 
-Create an issue in the repository.
+The SQL reconciliation engine performs complex validations using mathematical and structural strategies. Here is how they operate internally:
 
-Check the Wiki for detailed documentation.
+### 1. RowCountStrategy
+Calculates set differences on unique keys between tables. 
+* **Calculation**:
+  $$\text{Drift } \% = \frac{\text{Missing Keys} + \text{Extra Keys}}{\text{Total Source Rows}} \times 100$$
+* If the source table is empty and target contains rows, drift defaults to `100%`.
 
-Contact the team at automation-team@example.com.
+### 2. ValueDiffStrategy
+Aligns common primary keys and performs field-by-field value validation.
+* **Floating Point Epsilon**: Compares numbers using `numpy.isclose` with a tolerance margin of `1e-9` (preventing floating point noise failures).
+* **Whitespace Normalization**: Automatically trims string properties (`" John Doe "` $\rightarrow$ `"John Doe"`).
+* **Null Normalization**: Groups `NaN`, `NaT`, and `None` categories, treating them as uniform database `NULL` properties.
+* **Exclusions**: Allows omitting specific tables columns (`omit_columns`) or skipping rows containing defined values (`omit_values`).
+
+### 3. SchemaCompareStrategy
+Validates database schema design synchronization.
+* Compares column list namespaces on source and target.
+* Flag discrepancies when shared column datatypes are incompatible (e.g., trying to map database integer types to string datatypes).
+
+### 4. DefectReporter Triage Logs
+When drift exceeds warning ($2.0\%$) or critical ($10.0\%$) limits, [DefectReporter](file:///c:/Users/siri0/python-automation-framework/db/defect_reporter.py#L8) aggregates the results into structured bug entries. Each defect is assigned a unique SHA-hash identifier and details:
+* Affected table namespaces.
+* Sample lists of primary keys containing anomalies.
+* Precise replication instructions.
+* **Heuristic Root Causes**: Generates logical assumptions based on failure trends. For instance, if value mismatches are confined to the `email` column, it flags a "Single-field sync failure". If row counts are lower in the target database, it flags a "Migration insertion failure".
+
+---
+
+## 📄 Documentation & Heuristic Artifacts
+
+Additional documentation and sample outputs are available in the repository:
+* **[docs/test_scenarios.md](file:///c:/Users/siri0/python-automation-framework/docs/test_scenarios.md)**: Details the Requirement Traceability Matrix (RTM) mapping row mismatches, schema checks, duplicate key handling, and null-key filtering to specific BDD tests.
+* **[docs/sample_defect_report.md](file:///c:/Users/siri0/python-automation-framework/docs/sample_defect_report.md)**: Displays a completed Markdown export report illustrating the generated summary statistics table, severity scoring, and structured open defects.
+
+---
+
+## 🚀 Future Enhancements
+
+* **Auto-Remediation (Self-Healing)**: Enable the reconciliation engine to generate SQL scripts (`INSERT`/`UPDATE` patches) that synchronize target tables back with the source.
+* **Real-time Drift Alerts**: Integrate Slack/Teams webhooks inside the [DefectReporter](file:///c:/Users/siri0/python-automation-framework/db/defect_reporter.py#L8) to trigger immediate alerts upon critical database drift detection.
+* **Branch-Based Schema Diffing**: Extend schema validation to parse DDL SQL schema migration files across Git repository branches before changes are applied to staging environments.
+* **Parallel Strategy Execution**: Utilize Python multithreading routines to run row, schema, and value-level audits concurrently on large datasets.
