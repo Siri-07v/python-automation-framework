@@ -522,6 +522,36 @@ COPY . .
 CMD ["behave", "--tags=@smoke"]
 
 
+## SQL Data Reconciliation Module
+
+This module enables automated data drift and synchronization detection between database systems. It is fully dialect-agnostic (relying on SQLAlchemy and Pandas) and runs locally against SQLite or Postgres databases.
+
+### Key Features
+- **Row-Count Drift Strategy**: Identifies row imbalances, reporting missing and extra keys.
+- **Value-Level Drift Strategy**: Compares column values on matching keys with support for numeric precision normalization, whitespace trimming, and configurable omissions (`omit_columns` / `omit_values`).
+- **Schema Drift Strategy**: Flags columns added, removed, or with conflicting types.
+- **Severity Scoring**: Computes a weighted overall drift percentage.
+- **Triageable Defect Reporting**: Automatically translates findings into machine-readable JSON and human-readable Markdown bug reports with root cause hypotheses based on diff heuristics.
+
+### Design Decisions & Architecture Notes
+
+- **Why the Strategy Pattern?** Real-world database reconciliation is rarely a one-size-fits-all comparison. By defining a `ComparisonStrategy` interface, we decouple individual checking concerns (row counts, value comparisons, schema structures) from the engine. This makes it trivial to extend checking capabilities (e.g. adding metadata or latency checks) without modifying the orchestrator.
+- **Why a Scored Report instead of Pass/Fail?** A binary pass/fail is insufficient for large-scale data migrations. Minor synchronization lag or safe schema additions shouldn't halt a deployment pipeline. By producing a weighted severity score, teams can set flexible tolerances (e.g. warn on >2% mismatch, block release on >10%).
+- **Why Defect Reports instead of a Raw Diff Dump?** Raw diff dumps are hard to interpret and triage. Converting raw value and row drift above configured thresholds into structured defects with automated root cause hypotheses (like identifying single-field sync failures vs insert drops) directly bridges the gap between test results and developer remediation.
+- **Dialect Agnostic Architecture**: The connector layer and data loaders are built to be completely dialect-agnostic using SQLAlchemy and Pandas. Simply swapping out the configuration string in `config.ini` allows this reconciliation engine to validate data drift against SQL Server, Oracle, or Postgres without modifying a single line of comparison code.
+
+### Running Reconciliation Tests
+
+Run the BDD scenarios against the seeded SQLite environment:
+```bash
+behave features/database/sql/data_drift_detection.feature
+```
+
+Run Pytest unit tests with coverage:
+```bash
+pytest tests/unit/ -v --cov=db
+```
+
 ⚠️ Troubleshooting
 Common Issues
 

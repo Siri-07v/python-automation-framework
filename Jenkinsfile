@@ -176,6 +176,19 @@ pipeline {
                     }
                 }
                 
+                stage('SQL Reconciliation Tests') {
+                    steps {
+                        sh '''
+                            source venv/bin/activate
+                            echo "🔍 Running SQL Reconciliation and Drift Detection tests..."
+                            behave features/database/sql/data_drift_detection.feature \\
+                                --junit \\
+                                --junit-directory test-results/reconciliation \\
+                                || true
+                        '''
+                    }
+                }
+                
                 stage('API Tests') {
                     steps {
                         sh '''
